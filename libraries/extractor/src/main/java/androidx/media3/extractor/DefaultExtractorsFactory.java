@@ -574,7 +574,9 @@ public final class DefaultExtractorsFactory implements ExtractorsFactory {
                     | (parseHagcMetadata ? 0 : Mp4Extractor.FLAG_DISABLE_HAGC_METADATA)));
         break;
       case FileTypes.OGG:
-        extractors.add(new OggExtractor());
+        extractors.add(
+            new OggExtractor(
+                disableArtworkMetadata ? OggExtractor.FLAG_DISABLE_ARTWORK_METADATA : 0));
         break;
       case FileTypes.PS:
         extractors.add(new PsExtractor());

@@ -172,7 +172,7 @@ public final class FlacMetadataReader {
         FlacStreamMetadata.SeekTable seekTable = readSeekTableMetadataBlock(input, length);
         metadataHolder.flacStreamMetadata = flacStreamMetadata.copyWithSeekTable(seekTable);
       } else if (type == FlacConstants.METADATA_TYPE_VORBIS_COMMENT) {
-        List<String> vorbisComments = readVorbisCommentMetadataBlock(input, length);
+        List<String> vorbisComments = readVorbisCommentMetadataBlock(input, length, ignoreArtwork);
         metadataHolder.flacStreamMetadata =
             flacStreamMetadata.copyWithVorbisComments(vorbisComments);
       } else if (type == FlacConstants.METADATA_TYPE_PICTURE) {
@@ -272,14 +272,14 @@ public final class FlacMetadataReader {
     return readSeekTableMetadataBlock(scratch);
   }
 
-  private static List<String> readVorbisCommentMetadataBlock(ExtractorInput input, int length)
-      throws IOException {
+  private static List<String> readVorbisCommentMetadataBlock(
+      ExtractorInput input, int length, boolean ignoreArtwork) throws IOException {
     ParsableByteArray scratch = new ParsableByteArray(length);
     input.readFully(scratch.getData(), 0, length);
     scratch.skipBytes(FlacConstants.METADATA_BLOCK_HEADER_SIZE);
     CommentHeader commentHeader =
         VorbisUtil.readVorbisCommentHeader(
-            scratch, /* hasMetadataHeader= */ false, /* hasFramingBit= */ false);
+            scratch, /* hasMetadataHeader= */ false, /* hasFramingBit= */ false, ignoreArtwork);
     return Arrays.asList(commentHeader.comments);
   }
 

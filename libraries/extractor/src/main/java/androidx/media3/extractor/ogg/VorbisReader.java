@@ -35,12 +35,22 @@ import org.checkerframework.checker.nullness.qual.EnsuresNonNullIf;
 /** {@link StreamReader} to extract Vorbis data out of Ogg byte stream. */
 /* package */ final class VorbisReader extends StreamReader {
 
+  private final boolean ignoreArtwork;
+
   @Nullable private VorbisSetup vorbisSetup;
   private int previousPacketBlockSize;
   private boolean seenFirstAudioPacket;
 
   @Nullable private VorbisUtil.VorbisIdHeader vorbisIdHeader;
   @Nullable private VorbisUtil.CommentHeader commentHeader;
+
+  public VorbisReader() {
+    this(/* ignoreArtwork= */ false);
+  }
+
+  public VorbisReader(boolean ignoreArtwork) {
+    this.ignoreArtwork = ignoreArtwork;
+  }
 
   public static boolean verifyBitstreamType(ParsableByteArray data) {
     try {
@@ -116,7 +126,7 @@ import org.checkerframework.checker.nullness.qual.EnsuresNonNullIf;
     @Nullable
     Metadata metadata =
         androidx.media3.extractor.VorbisUtil.parseVorbisComments(
-            ImmutableList.copyOf(vorbisSetup.commentHeader.comments));
+            ImmutableList.copyOf(vorbisSetup.commentHeader.comments), ignoreArtwork);
 
     setupData.format =
         new Format.Builder()
@@ -142,7 +152,9 @@ import org.checkerframework.checker.nullness.qual.EnsuresNonNullIf;
     }
 
     if (commentHeader == null) {
-      commentHeader = VorbisUtil.readVorbisCommentHeader(scratch);
+      commentHeader =
+          VorbisUtil.readVorbisCommentHeader(
+              scratch, /* hasMetadataHeader= */ true, /* hasFramingBit= */ true, ignoreArtwork);
       return null;
     }
     VorbisUtil.VorbisIdHeader vorbisIdHeader = this.vorbisIdHeader;

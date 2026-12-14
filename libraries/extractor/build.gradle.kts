@@ -31,4 +31,13 @@ dependencies {
   api(project(":lib-container"))
   // TODO(b/203752187): Remove this dependency.
   implementation(project(":lib-decoder"))
+  if (providers.gradleProperty("media3Tests").isPresent) {
+    testImplementation(project(":lib-exoplayer"))
+    testImplementation(project(":test-utils"))
+    testImplementation(project(":test-data"))
+    testImplementation(libs.test.parameter.injector)
+    testImplementation(libs.robolectric)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(project(":test-utils"))
+  }
 }

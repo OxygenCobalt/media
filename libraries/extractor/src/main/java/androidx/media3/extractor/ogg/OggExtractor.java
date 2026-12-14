@@ -17,7 +17,9 @@ package androidx.media3.extractor.ogg;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 import static java.lang.Math.min;
+import static java.lang.annotation.ElementType.TYPE_USE;
 
+import androidx.annotation.IntDef;
 import androidx.media3.common.C;
 import androidx.media3.common.ParserException;
 import androidx.media3.common.util.ParsableByteArray;
@@ -29,6 +31,10 @@ import androidx.media3.extractor.ExtractorsFactory;
 import androidx.media3.extractor.PositionHolder;
 import androidx.media3.extractor.TrackOutput;
 import java.io.IOException;
+import java.lang.annotation.Documented;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import org.checkerframework.checker.nullness.qual.EnsuresNonNullIf;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 
@@ -39,11 +45,42 @@ public class OggExtractor implements Extractor {
   /** Factory for {@link OggExtractor} instances. */
   public static final ExtractorsFactory FACTORY = () -> new Extractor[] {new OggExtractor()};
 
+  /**
+   * Flags controlling the behavior of the extractor. Possible flag value is {@link
+   * #FLAG_DISABLE_ARTWORK_METADATA}.
+   */
+  @Documented
+  @Retention(RetentionPolicy.SOURCE)
+  @Target(TYPE_USE)
+  @IntDef(
+      flag = true,
+      value = {FLAG_DISABLE_ARTWORK_METADATA})
+  public @interface Flags {}
+
+  /** Flag to disable parsing of artwork metadata. */
+  public static final int FLAG_DISABLE_ARTWORK_METADATA = 1;
+
   private static final int MAX_VERIFICATION_BYTES = 8;
+
+  private final @Flags int flags;
 
   private @MonotonicNonNull ExtractorOutput output;
   private @MonotonicNonNull StreamReader streamReader;
   private boolean streamReaderInitialized;
+
+  /** Creates a new extractor. */
+  public OggExtractor() {
+    this(/* flags= */ 0);
+  }
+
+  /**
+   * Creates a new extractor.
+   *
+   * @param flags Flags that control the extractor's behavior.
+   */
+  public OggExtractor(@Flags int flags) {
+    this.flags = flags;
+  }
 
   @Override
   public boolean sniff(ExtractorInput input) throws IOException {
@@ -102,12 +139,13 @@ public class OggExtractor implements Extractor {
     ParsableByteArray scratch = new ParsableByteArray(length);
     input.peekFully(scratch.getData(), 0, length);
 
+    boolean ignoreArtwork = (flags & FLAG_DISABLE_ARTWORK_METADATA) != 0;
     if (FlacReader.verifyBitstreamType(resetPosition(scratch))) {
       streamReader = new FlacReader();
     } else if (VorbisReader.verifyBitstreamType(resetPosition(scratch))) {
-      streamReader = new VorbisReader();
+      streamReader = new VorbisReader(ignoreArtwork);
     } else if (OpusReader.verifyBitstreamType(resetPosition(scratch))) {
-      streamReader = new OpusReader();
+      streamReader = new OpusReader(ignoreArtwork);
     } else {
       return false;
     }

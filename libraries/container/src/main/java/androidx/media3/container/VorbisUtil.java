@@ -22,7 +22,10 @@ import androidx.media3.common.util.Log;
 import androidx.media3.common.util.ParsableByteArray;
 import androidx.media3.common.util.UnstableApi;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /** Utility methods for parsing Vorbis streams. */
 @UnstableApi
@@ -133,6 +136,8 @@ public final class VorbisUtil {
   }
 
   private static final String TAG = "VorbisUtil";
+  private static final byte[] METADATA_BLOCK_PICTURE_PREFIX =
+      "METADATA_BLOCK_PICTURE=".getBytes(StandardCharsets.US_ASCII);
 
   /**
    * Returns ilog(x), which is the index of the highest set bit in {@code x}.
@@ -237,6 +242,33 @@ public final class VorbisUtil {
   public static CommentHeader readVorbisCommentHeader(
       ParsableByteArray headerData, boolean hasMetadataHeader, boolean hasFramingBit)
       throws ParserException {
+    return readVorbisCommentHeader(
+        headerData, hasMetadataHeader, hasFramingBit, /* ignoreArtwork= */ false);
+  }
+
+  /**
+   * Reads a Vorbis comment header.
+   *
+   * <p>The data provided may not contain the Vorbis metadata common header and the framing bit.
+   *
+   * <p>See the <a href="https://www.xiph.org/vorbis/doc/Vorbis_I_spec.html#x1-640004.2.3">Vorbis
+   * spec/Comment header</a>
+   *
+   * @param headerData A {@link ParsableByteArray} wrapping the header data.
+   * @param hasMetadataHeader Whether the {@code headerData} contains a Vorbis metadata common
+   *     header preceding the comment header.
+   * @param hasFramingBit Whether the {@code headerData} contains a framing bit.
+   * @param ignoreArtwork Whether to skip {@code METADATA_BLOCK_PICTURE} comments without decoding
+   *     their string payloads.
+   * @return A {@link VorbisUtil.CommentHeader} with all retained comments.
+   * @throws ParserException If an error occurs parsing the comment header.
+   */
+  public static CommentHeader readVorbisCommentHeader(
+      ParsableByteArray headerData,
+      boolean hasMetadataHeader,
+      boolean hasFramingBit,
+      boolean ignoreArtwork)
+      throws ParserException {
 
     if (hasMetadataHeader) {
       verifyVorbisHeaderCapturePattern(/* headerType= */ 0x03, headerData, /* quiet= */ false);
@@ -249,20 +281,47 @@ public final class VorbisUtil {
     length += vendor.length();
 
     long commentListLen = headerData.readLittleEndianUnsignedInt();
-    String[] comments = new String[(int) commentListLen];
+    List<String> comments = new ArrayList<>((int) commentListLen);
     length += 4;
     for (int i = 0; i < commentListLen; i++) {
       len = (int) headerData.readLittleEndianUnsignedInt();
       length += 4;
-      comments[i] = headerData.readString(len);
-      length += comments[i].length();
+      if (ignoreArtwork
+          && matchesAsciiPrefixIgnoreCase(
+              headerData.getData(),
+              headerData.getPosition(),
+              Math.min(len, headerData.bytesLeft()),
+              METADATA_BLOCK_PICTURE_PREFIX)) {
+        headerData.skipBytes(len);
+        length += len;
+      } else {
+        String comment = headerData.readString(len);
+        comments.add(comment);
+        length += comment.length();
+      }
     }
     if (hasFramingBit && (headerData.readUnsignedByte() & 0x01) == 0) {
       throw ParserException.createForMalformedContainer(
           "framing bit expected to be set", /* cause= */ null);
     }
     length += 1;
-    return new CommentHeader(vendor, comments, length);
+    return new CommentHeader(vendor, comments.toArray(new String[0]), length);
+  }
+
+  private static boolean matchesAsciiPrefixIgnoreCase(
+      byte[] data, int offset, int length, byte[] uppercaseAsciiPrefix) {
+    if (length < uppercaseAsciiPrefix.length) {
+      return false;
+    }
+    for (int i = 0; i < uppercaseAsciiPrefix.length; i++) {
+      byte expected = uppercaseAsciiPrefix[i];
+      byte actual = data[offset + i];
+      if (actual != expected
+          && !(expected >= 'A' && expected <= 'Z' && actual == (byte) (expected + ('a' - 'A')))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

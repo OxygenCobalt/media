@@ -29,4 +29,11 @@ android {
 dependencies {
   api(project(":lib-common"))
   implementation(libs.androidx.annotation)
+  if (providers.gradleProperty("media3Tests").isPresent) {
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.truth)
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(project(":test-utils"))
+  }
 }

@@ -23,6 +23,7 @@ import androidx.media3.test.utils.FakeExtractorInput;
 import androidx.media3.test.utils.TestUtil;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Random;
@@ -177,6 +178,77 @@ public final class OggPacketTest {
       packetCounter++;
     }
     assertThat(packetCounter).isEqualTo(277);
+  }
+
+  @Test
+  public void readLargeMultiPagePacket_growsExponentiallyAndTrims() throws Exception {
+    int packetSize = 300_000;
+    byte[] expected = TestUtil.buildTestData(packetSize, random);
+    byte[] oggStream = buildSinglePacketOggStream(expected, /* pagePayloadChunkSize= */ 4080);
+    FakeExtractorInput input = new FakeExtractorInput.Builder().setData(oggStream).build();
+
+    assertReadPacket(input, expected);
+    assertThat(oggPacket.getPayload().capacity()).isAtLeast(packetSize);
+    assertThat(oggPacket.getPayload().capacity()).isGreaterThan(packetSize);
+
+    oggPacket.trimPayload();
+    assertThat(oggPacket.getPayload().capacity()).isEqualTo(packetSize);
+    assertReadEof(input);
+  }
+
+  private static byte[] buildSinglePacketOggStream(byte[] payload, int pagePayloadChunkSize)
+      throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    int offset = 0;
+    int pageSeq = 0;
+    while (offset < payload.length) {
+      int chunkLen = Math.min(pagePayloadChunkSize, payload.length - offset);
+      boolean isFirst = pageSeq == 0;
+      boolean isLast = offset + chunkLen == payload.length;
+      int fullLaces = chunkLen / 255;
+      int rem = chunkLen % 255;
+      int segCount = fullLaces + (isLast ? 1 : (rem > 0 ? 1 : 0));
+
+      out.write('O');
+      out.write('g');
+      out.write('g');
+      out.write('S');
+      out.write(0); // revision
+      int headerType = (isFirst ? 0x02 : 0x01) | (isLast ? 0x04 : 0x00);
+      out.write(headerType);
+      for (int i = 0; i < 8; i++) {
+        out.write(isLast ? 0 : 0xFF); // granule position
+      }
+      // streamSerialNumber = 1
+      out.write(1);
+      out.write(0);
+      out.write(0);
+      out.write(0);
+      // pageSequenceNumber
+      out.write(pageSeq & 0xFF);
+      out.write((pageSeq >>> 8) & 0xFF);
+      out.write((pageSeq >>> 16) & 0xFF);
+      out.write((pageSeq >>> 24) & 0xFF);
+      // crc (ignored by OggPageHeader)
+      out.write(0);
+      out.write(0);
+      out.write(0);
+      out.write(0);
+      // segment table
+      out.write(segCount);
+      for (int i = 0; i < fullLaces; i++) {
+        out.write(255);
+      }
+      if (isLast) {
+        out.write(rem);
+      } else if (rem > 0) {
+        out.write(rem);
+      }
+      out.write(payload, offset, chunkLen);
+      offset += chunkLen;
+      pageSeq++;
+    }
+    return out.toByteArray();
   }
 
   private static FakeExtractorInput createInput(byte[] data) {

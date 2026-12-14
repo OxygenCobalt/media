@@ -27,7 +27,11 @@ import androidx.media3.common.util.ParsableByteArray;
 import androidx.media3.test.utils.TestUtil;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -93,6 +97,68 @@ public final class VorbisUtilTest {
     assertThat(commentHeader.comments[0]).isEqualTo("ALBUM=äö");
     assertThat(commentHeader.comments[1]).isEqualTo("TITLE=A sample song");
     assertThat(commentHeader.comments[2]).isEqualTo("ARTIST=Google");
+  }
+
+  @Test
+  public void readCommentHeader_withIgnoreArtwork_skipsPictureComments() throws IOException {
+    byte[] data =
+        buildVorbisCommentHeader(
+            /* vendor= */ "vendor",
+            new String[] {
+              "ALBUM=Test Album",
+              "METADATA_BLOCK_PICTURE=AAAA",
+              "metadata_block_picture=BBBB",
+              "TITLE=Test Title",
+            });
+
+    VorbisUtil.CommentHeader retained =
+        VorbisUtil.readVorbisCommentHeader(
+            new ParsableByteArray(data, data.length),
+            /* hasMetadataHeader= */ true,
+            /* hasFramingBit= */ true,
+            /* ignoreArtwork= */ false);
+    assertThat(retained.comments)
+        .asList()
+        .containsExactly(
+            "ALBUM=Test Album",
+            "METADATA_BLOCK_PICTURE=AAAA",
+            "metadata_block_picture=BBBB",
+            "TITLE=Test Title")
+        .inOrder();
+
+    VorbisUtil.CommentHeader filtered =
+        VorbisUtil.readVorbisCommentHeader(
+            new ParsableByteArray(data, data.length),
+            /* hasMetadataHeader= */ true,
+            /* hasFramingBit= */ true,
+            /* ignoreArtwork= */ true);
+    assertThat(filtered.vendor).isEqualTo("vendor");
+    assertThat(filtered.comments)
+        .asList()
+        .containsExactly("ALBUM=Test Album", "TITLE=Test Title")
+        .inOrder();
+  }
+
+  private static byte[] buildVorbisCommentHeader(String vendor, String[] comments)
+      throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    out.write(0x03);
+    out.write("vorbis".getBytes(StandardCharsets.US_ASCII));
+    byte[] vendorBytes = vendor.getBytes(StandardCharsets.UTF_8);
+    out.write(intToLittleEndian(vendorBytes.length));
+    out.write(vendorBytes);
+    out.write(intToLittleEndian(comments.length));
+    for (String comment : comments) {
+      byte[] commentBytes = comment.getBytes(StandardCharsets.UTF_8);
+      out.write(intToLittleEndian(commentBytes.length));
+      out.write(commentBytes);
+    }
+    out.write(0x01); // framing bit
+    return out.toByteArray();
+  }
+
+  private static byte[] intToLittleEndian(int value) {
+    return ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(value).array();
   }
 
   @Test

@@ -130,12 +130,33 @@ public final class VorbisUtil {
    */
   @Nullable
   public static Metadata parseVorbisComments(List<String> vorbisComments) {
+    return parseVorbisComments(vorbisComments, /* ignoreArtwork= */ false);
+  }
+
+  /**
+   * Builds a {@link Metadata} instance from a list of Vorbis Comments.
+   *
+   * <p>When {@code ignoreArtwork} is {@code false}, METADATA_BLOCK_PICTURE comments will be
+   * transformed into {@link PictureFrame} entries. When {@code ignoreArtwork} is {@code true},
+   * METADATA_BLOCK_PICTURE comments are skipped. All other comments will be transformed into {@link
+   * VorbisComment} entries.
+   *
+   * @param vorbisComments The raw input of comments, as a key-value pair KEY=VAL.
+   * @param ignoreArtwork Whether to ignore artwork metadata comments.
+   * @return The fully parsed Metadata instance. Null if no vorbis comments could be parsed.
+   */
+  @Nullable
+  public static Metadata parseVorbisComments(List<String> vorbisComments, boolean ignoreArtwork) {
     List<Entry> metadataEntries = new ArrayList<>();
     for (int i = 0; i < vorbisComments.size(); i++) {
       String vorbisComment = vorbisComments.get(i);
       String[] keyAndValue = Util.splitAtFirst(vorbisComment, "=");
       if (keyAndValue.length != 2) {
         Log.w(TAG, "Failed to parse Vorbis comment: " + vorbisComment);
+        continue;
+      }
+
+      if (ignoreArtwork && keyAndValue[0].equalsIgnoreCase("METADATA_BLOCK_PICTURE")) {
         continue;
       }
 

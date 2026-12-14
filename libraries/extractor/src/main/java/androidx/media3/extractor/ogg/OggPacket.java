@@ -87,11 +87,19 @@ import java.util.Arrays;
       int size = calculatePacketSize(currentSegmentIndex);
       int segmentIndex = currentSegmentIndex + segmentCount;
       if (size > 0) {
-        packetArray.ensureCapacity(packetArray.limit() + size);
+        int requiredCapacity = packetArray.limit() + size;
+        if (packetArray.capacity() < requiredCapacity) {
+          int currentCapacity = packetArray.capacity();
+          int newCapacity =
+              currentCapacity > Integer.MAX_VALUE / 2
+                  ? requiredCapacity
+                  : max(currentCapacity * 2, requiredCapacity);
+          packetArray.ensureCapacity(newCapacity);
+        }
         if (!readFullyQuietly(input, packetArray.getData(), packetArray.limit(), size)) {
           return false;
         }
-        packetArray.setLimit(packetArray.limit() + size);
+        packetArray.setLimit(requiredCapacity);
         populated = pageHeader.laces[segmentIndex - 1] != 255;
       }
       // Advance now since we are sure reading didn't throw an exception.

@@ -38,7 +38,17 @@ import org.checkerframework.checker.nullness.qual.EnsuresNonNullIf;
     'O', 'p', 'u', 's', 'T', 'a', 'g', 's'
   };
 
+  private final boolean ignoreArtwork;
+
   private boolean firstCommentHeaderSeen;
+
+  public OpusReader() {
+    this(/* ignoreArtwork= */ false);
+  }
+
+  public OpusReader(boolean ignoreArtwork) {
+    this.ignoreArtwork = ignoreArtwork;
+  }
 
   public static boolean verifyBitstreamType(ParsableByteArray data) {
     return peekPacketStartsWith(data, OPUS_ID_HEADER_SIGNATURE);
@@ -100,11 +110,11 @@ import org.checkerframework.checker.nullness.qual.EnsuresNonNullIf;
       packet.skipBytes(OPUS_COMMENT_HEADER_SIGNATURE.length);
       VorbisUtil.CommentHeader commentHeader =
           VorbisUtil.readVorbisCommentHeader(
-              packet, /* hasMetadataHeader= */ false, /* hasFramingBit= */ false);
+              packet, /* hasMetadataHeader= */ false, /* hasFramingBit= */ false, ignoreArtwork);
       @Nullable
       Metadata vorbisMetadata =
           androidx.media3.extractor.VorbisUtil.parseVorbisComments(
-              ImmutableList.copyOf(commentHeader.comments));
+              ImmutableList.copyOf(commentHeader.comments), ignoreArtwork);
       if (vorbisMetadata == null) {
         return true;
       }
